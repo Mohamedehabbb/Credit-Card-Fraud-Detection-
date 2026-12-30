@@ -1,301 +1,130 @@
-# Credit-Card-Fraud-Detection-
-End- to-End  Data science project
-# 💳 Credit Card Fraud Detection — End-to-End Data science Project
+# 💳 Credit Card Fraud Detection — End-to-End Data Science Project
 
-## 📌 Project Overview
+![Python](https://img.shields.io/badge/Python-3.12-blue) ![XGBoost](https://img.shields.io/badge/Model-XGBoost-orange) ![Streamlit](https://img.shields.io/badge/App-Streamlit-red)
 
-This project presents a complete, production-oriented fraud detection pipeline built on a highly imbalanced credit card transactions dataset. The objective is to accurately identify fraudulent transactions while minimizing financial loss and operational investigation costs.
-
-The notebook walks through every stage of a real-world machine learning workflow:
-
-* Deep exploratory data analysis (EDA)
-* Severe class imbalance handling strategies
-* Feature engineering & preprocessing
-* Baseline and advanced model training
-* Precision-Recall focused evaluation (AUPRC)
-* Threshold optimization based on financial cost
-* Model explainability using SHAP
-* Business recommendations and deployment plan
-
-This project is designed not only to achieve strong predictive performance but also to align model decisions with business impact.
+A fraud detection pipeline that goes beyond model accuracy: it evaluates on **future transactions**, chooses the alert threshold by **financial cost**, explains every alert, and ships with an interactive dashboard.
 
 ---
 
-# 📂 Dataset Description
+## 🏆 Key Results
 
-The dataset contains anonymized credit card transactions.
+Measured on the last 20% of transactions in time order.
 
-### Key Characteristics:
+| 🎯 Recall | 🔎 Precision | 📈 AUPRC | 💰 Estimated cost reduction |
+|:---:|:---:|:---:|:---:|
+| **79.7%** | **67.0%** | **0.793** | **63%** |
 
-* Features V1–V28 are PCA-transformed components (original variables hidden for privacy)
-* "Amount" represents transaction value
-* "Time" represents seconds elapsed between transactions
-* "Class" is the target variable:
-
-  * 0 → Normal transaction
-  * 1 → Fraudulent transaction
-
-### ⚠️ Major Challenge
-
-The dataset is **extremely imbalanced**, with fraud cases representing a very small percentage of all transactions.
-
-This makes accuracy and ROC-AUC misleading metrics. Therefore, the project prioritizes:
-
-* Recall (detecting fraud)
-* Precision (avoiding false alarms)
-* AUPRC (Area Under Precision-Recall Curve)
+**59 of 74 frauds caught with 88 alerts**, out of 56,746 transactions. Cost compares using the model with using no model, assuming 5 per alert review.
 
 ---
 
-# 🔎 STEP 1 — Data Loading & Deep Understanding
+## 📌 Business Problem
 
-* Loaded and inspected dataset structure
-* Verified data types and missing values
-* Measured fraud ratio
-* Identified severe class imbalance
+A missed fraud loses money. A false alarm costs investigation time and annoys a customer. The goal is to balance the two, not to maximise accuracy: with 0.17% fraud, predicting "all normal" is already 99.8% accurate.
 
-Early understanding confirmed that imbalance handling would be critical to success.
+## 📂 Dataset
 
----
-
-# 📊 STEP 2 — Deep EDA & Fraud Behavior Analysis
-
-Because features are PCA-transformed and not interpretable by name, analysis focused on behavior patterns.
-
-### Key Analyses:
-
-## 1️⃣ Transaction Amount Analysis
-
-* Distribution visualization
-* Fraud vs Normal comparison
-* Detection of skewness and outliers
-
-**Insight:** Fraud transactions often occur at medium amounts to avoid suspicion.
-
-## 2️⃣ Time-Based Behavior
-
-* Fraud occurrence over time
-* Pattern consistency analysis
-
-## 3️⃣ Correlation Analysis
-
-* Full heatmap
-* Correlation with target
-* Identification of highly predictive components
-
-## 4️⃣ Fraud Feature Distribution Deep Dive
-
-* Feature-level separation
-* Outlier behavior in fraud transactions
-
-### ✅ EDA Outcome
-
-* Identified informative components
-* Confirmed separability in certain PCA features
-* Validated need for precision-recall evaluation
+[Credit Card Fraud Detection (ULB Machine Learning Group)](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud): 284,807 transactions over two days, 492 frauds. `V1`–`V28` are anonymised PCA components, plus `Time`, `Amount` and `Class`.
 
 ---
 
-# ⚙️ STEP 3 — Feature Engineering & Imbalance Strategy Design
+## 🔎 STEP 1 — Data Understanding
+* No missing values.
+* 1,081 exact duplicate rows removed, leaving 283,726 transactions (473 frauds).
 
-## 🔧 Feature Engineering
+## 📊 STEP 2 — Exploratory Analysis
+![Amount and time behaviour](reports/eda.png)
 
-* Scaling applied to Amount and Time
-* Optional log transformation to handle skewness
-* Proper train-test split strategy
+* The **median** fraud (9.82) is smaller than the median normal transaction (22.00), while the mean is higher (123.87 vs 88.41).
+* `V17`, `V14`, `V12` and `V10` have the strongest correlation with fraud.
 
----
+## ⚙️ STEP 3 — Feature Engineering & Leakage Prevention
+* `log_amount` and `hour` (position in a 24h cycle).
+* Chronological train/test split.
+* Scaling and resampling happen inside pipelines, on training folds only.
 
-## ⚖️ Imbalance Handling Strategies
+## 🤖 STEP 4 — Model & Imbalance Strategy Comparison
+3-fold time series cross-validation:
 
-Instead of relying on a single technique, four strategies were implemented and compared:
+| Model | AUPRC (mean ± std) |
+|---|---|
+| **XGBoost** ✅ | **0.775 ± 0.011** |
+| LightGBM | 0.773 ± 0.004 |
+| Random Forest | 0.772 ± 0.022 |
+| XGBoost + scale_pos_weight | 0.771 ± 0.007 |
+| LightGBM + scale_pos_weight | 0.758 ± 0.006 |
+| LogReg + class weight | 0.746 ± 0.041 |
+| LogReg + SMOTE | 0.735 ± 0.044 |
+| LogReg | 0.570 ± 0.100 |
+| LogReg + undersampling | 0.445 ± 0.224 |
 
-### Strategy 1 — Class Weight (Corporate-Safe Approach)
+💡 **Insights:** the top tree models are effectively tied. Imbalance handling helps logistic regression a lot, but `scale_pos_weight` did not help boosting here.
 
-* Assign higher weight to fraud class
-* Stable and production-friendly
+## 💰 STEP 5 — Cost-Based Threshold Optimization
+A missed fraud costs its **actual amount**; each alert costs a review. The threshold (**0.064**) was chosen on out-of-fold predictions, never on the test set.
 
-### Strategy 2 — SMOTE (Oversampling)
+![Cost by threshold](reports/cost_curve.png)
 
-* Synthetic fraud generation
-* Improves recall
-* Risk of overfitting if not carefully validated
+I also tried an amount-aware rule (`score × amount > review cost`):
 
-### Strategy 3 — Undersampling
+| Rule | CV cost | Test cost | Test recall | Test precision |
+|---|---|---|---|---|
+| Fixed threshold ✅ | 11,362 | 2,838 | 79.7% | 67.0% |
+| Amount-aware | 11,293 | 2,387 | 32.4% | 21.1% |
 
-* Reduce majority class
-* Faster training
-* Loss of information
+CV costs are practically equal, so I kept the fixed threshold, which catches far more fraud cases. This experiment came after the first test evaluation, so its test numbers are exploratory.
 
-### Strategy 4 — Scale_Pos_Weight (Boosting-Optimized)
+## ✅ STEP 6 — Final Evaluation
+| Precision-Recall | Confusion Matrix |
+|---|---|
+| ![PR curve](reports/pr_curve.png) | ![Confusion matrix](reports/confusion_matrix.png) |
 
-* Used in XGBoost/LightGBM
-* Mathematically adjusts gradient updates
-* Often superior to SMOTE in fraud problems
+## 🔍 STEP 7 — Explainability (SHAP)
+**What drives the model overall**
 
----
+![SHAP summary](reports/shap_summary.png)
 
-# 🤖 STEP 4 — Baseline Modeling (Logistic Regression)
+**Why the highest-risk transaction was flagged**
 
-Logistic Regression was used as a corporate baseline.
-
-### Evaluation Layers:
-
-1. Classification Report
-2. Confusion Matrix
-3. Precision-Recall Curve (AUPRC)
-
-### Why AUPRC?
-
-In highly imbalanced datasets:
-
-* Accuracy is misleading
-* ROC-AUC may appear strong even with weak fraud detection
-* AUPRC directly measures fraud detection quality
-
----
-
-# 🚀 STEP 5 — Advanced Models (Gradient Boosting)
-
-Goal:
-
-* Improve recall without collapsing precision
-* Increase AUPRC significantly
-* Handle imbalance more intelligently
-
-## Model 1 — XGBoost
-
-* Used scale_pos_weight
-* Tuned for fraud recall
-* Strong performance on tabular data
-
-## Model 2 — LightGBM
-
-* Faster boosting alternative
-* Competitive performance
-
-### Result:
-
-XGBoost delivered the best balance between recall and precision.
+![SHAP transaction](reports/shap_transaction.png)
 
 ---
 
-# 💰 STEP 6 — Threshold Optimization & Financial Cost Analysis
+## 🖥️ Interactive Dashboard
+Upload transactions, tune the threshold and review cost, see alerts ranked by risk, and explain any of them.
 
-Default classification threshold (0.5) is not optimal for fraud detection.
+```bash
+streamlit run app.py
+```
+The bundled demo sample over-represents fraud, so its precision is not the real-world figure.
 
-Instead, threshold was optimized based on financial cost assumptions:
+## 📁 Project Structure
+```
+├── app.py                 # Streamlit dashboard
+├── src/                   # features, models, prediction script
+├── notebooks/             # full analysis
+├── tests/                 # unit tests
+├── reports/               # figures
+├── data/sample.csv        # demo data
+├── model.joblib           # trained model + threshold
+└── requirements.txt
+```
 
-* False Negative (missed fraud) = $50
-* False Positive (false investigation) = $5
+## 🚀 How to Run
+```bash
+git clone https://github.com/Mohamedehabbb/Credit-Card-Fraud-Detection-.git
+cd Credit-Card-Fraud-Detection-
+pip install -r requirements.txt
+streamlit run app.py
+python -m pytest
+```
+To retrain, put `creditcard.csv` in `data/` and run `notebooks/fraud_detection.ipynb`.
+To score a file: `python -m src.predict data/sample.csv`
 
-### Process:
+## ⚠️ Limitations & Next Steps
+* Only two days of data and 74 test frauds, so results carry wide uncertainty.
+* PCA features limit business interpretation; production would also need the fitted PCA step.
+* Next: drift monitoring, scheduled retraining and handling delayed fraud labels.
 
-* Generated probability predictions
-* Evaluated multiple thresholds
-* Calculated financial loss at each threshold
-* Selected optimal threshold minimizing total cost
-
-### Business Impact:
-
-This step transforms the model from a technical solution into a financially optimized system.
-
----
-
-# 🔍 STEP 7 — Explainability with SHAP
-
-Explainability is essential in financial systems.
-
-Using SHAP:
-
-* Identified top predictive PCA components
-* Analyzed contribution of features to fraud predictions
-* Verified model behavior consistency
-
-This ensures transparency and regulatory readiness.
-
----
-
-# 🏆 STEP 8 — Final Model Comparison & Business Recommendation
-
-After comparing models:
-
-| Model               | Strength                       | Weakness              |
-| ------------------- | ------------------------------ | --------------------- |
-| Logistic Regression | Stable baseline                | Lower recall          |
-| Random Forest       | Balanced                       | Slightly less optimal |
-| XGBoost             | Best recall + strong precision | Slightly more complex |
-
-### ✅ Final Selection: XGBoost
-
-Reasons:
-
-* Highest AUPRC
-* Strong fraud recall
-* Controlled false positives
-* Best financial performance after threshold tuning
-
----
-
-# 🏭 Production Deployment Plan
-
-## Recommended Pipeline:
-
-1. Input transaction
-2. Apply scaling
-3. Generate probability using XGBoost
-4. Apply optimized threshold
-5. Flag suspicious transaction
-
-## Monitoring Strategy:
-
-* Track fraud rate drift
-* Monitor precision & recall weekly
-* Re-tune threshold if business costs change
-* Periodic retraining with fresh data
-
----
-
-# 📈 Executive Summary
-
-This project demonstrates a full, real-world fraud detection system built with business alignment in mind.
-
-Key achievements:
-
-✔ Deep imbalance analysis
-✔ Multiple strategy comparison
-✔ Precision-Recall focused evaluation
-✔ Financial threshold optimization
-✔ Explainable AI integration
-✔ Production-ready design
-
-The selected XGBoost model successfully detects the majority of fraudulent transactions while maintaining controlled false positives.
-
-This ensures reduced financial loss, improved operational efficiency, and scalable deployment readiness.
-
----
-
-# 🛠 Tech Stack
-
-* Python
-* Pandas & NumPy
-* Scikit-learn
-* XGBoost
-* LightGBM
-* Matplotlib & Seaborn
-* SHAP
-
----
-
-# 📎 How to Use
-
-1. Clone repository
-2. Install dependencies
-3. Run notebook sequentially
-4. Review threshold optimization section carefully
-5. Deploy selected model with optimized threshold
-
----
-
-If you are building fraud detection systems, this project provides a complete blueprint from data exploration to business-ready deployment.
-
+## 🛠 Tech Stack
+Python · Pandas · NumPy · Scikit-learn · imbalanced-learn · XGBoost · LightGBM · SHAP · Matplotlib · Streamlit · Pytest

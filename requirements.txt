@@ -1,0 +1,15 @@
+imbalanced-learn==0.14.2
+ipykernel==7.4.0
+joblib==1.6.0
+jupyter_client==8.10.0
+lightgbm==4.7.0
+matplotlib==3.11.2
+nbconvert==7.18.0
+numpy==2.5.4
+pandas==3.0.6
+scikit-learn==1.9.1
+shap==0.54.1
+xgboost==3.5.0
+jupyterlab
+streamlit==1.69.0
+pytest

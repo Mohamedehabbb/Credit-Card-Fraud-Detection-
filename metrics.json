@@ -1,0 +1,14 @@
+{
+  "model": "XGBoost",
+  "threshold": 0.06396777608376666,
+  "test_auprc": 0.7932631668833617,
+  "precision": 0.6704545454545454,
+  "recall": 0.7972972972972973,
+  "frauds_caught": 59,
+  "frauds_total": 74,
+  "alerts": 88,
+  "fraud_amount_caught_share": 0.6897137170712517,
+  "cost_no_model": 7727.67,
+  "cost_model": 2837.79,
+  "cost_at_0.5": 2947.56
+}
